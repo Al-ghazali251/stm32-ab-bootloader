@@ -29,4 +29,16 @@
 		<nature>org.eclipse.cdt.managedbuilder.core.managedBuildNature</nature>
 		<nature>org.eclipse.cdt.managedbuilder.core.ScannerConfigNature</nature>
 	</natures>
+	<linkedResources>
+		<link>
+			<name>core_boot</name>
+			<type>2</type>
+			<locationURI>PARENT-3-PROJECT_LOC/core/boot</locationURI>
+		</link>
+		<link>
+			<name>core_common</name>
+			<type>2</type>
+			<locationURI>PARENT-3-PROJECT_LOC/core/common</locationURI>
+		</link>
+	</linkedResources>
 </projectDescription>
