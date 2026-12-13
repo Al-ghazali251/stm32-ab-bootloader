@@ -1,7 +1,8 @@
-#include "main.h"
 #include "app_boot.h"
 #include "bl_bootinfo.h"
+#include "bl_log.h"
 #include "boot_info.h"
+#include "port.h"
 
 /* ---------------------------------------------------------------------
  * TEST ONLY: set to 1 to build a "broken" image that hangs about 2 s after
@@ -25,93 +26,48 @@
 /* How long the app must run before it says "I am fine" */
 #define CONFIRM_AFTER_MS   5000U
 
-extern UART_HandleTypeDef huart1;       /* created in main.c */
+/* If the app stops feeding the watchdog for about this long, the chip resets */
+#define WDT_TIMEOUT_MS     4000U
 
 static uint32_t start_ms;
 static uint8_t  started = 0;
 static uint8_t  done    = 0;
 
-/* Send a text line over USART1 */
-static void say(const char *s)
-{
-    uint16_t n = 0;
-
-    while (s[n] != '\0')
-    {
-        n++;
-    }
-    HAL_UART_Transmit(&huart1, (uint8_t *)s, n, 100);
-}
-
-/* ---- Watchdog (the independent watchdog, IWDG) --------------------- */
-
-static void wdt_start(void)
-{
-    /* While a debugger has the CPU halted (a breakpoint), freeze the watchdog
-     * too, or it would keep resetting the chip while you look around. */
-    __HAL_DBGMCU_FREEZE_IWDG();
-
-    IWDG->KR  = 0xCCCCU;                /* START the watchdog (this also turns its clock on) */
-    IWDG->KR  = 0x5555U;                /* allow the next two writes                          */
-    IWDG->PR  = 6U;                     /* divide its ~40 kHz clock by 256                    */
-    IWDG->RLR = 625U;                   /* count 625 ticks: about 4 seconds                   */
-
-    for (uint32_t i = 0; (IWDG->SR != 0U) && (i < 200000U); i++)
-    {
-        /* wait until the new values are accepted (with a safety limit) */
-    }
-
-    IWDG->KR  = 0xAAAAU;                /* load the counter: the clock starts counting down   */
-}
-
-static void wdt_feed(void)
-{
-    IWDG->KR = 0xAAAAU;                 /* "I am alive": the counter goes back to full */
-}
-
+/* Like a plain delay, but feeds the watchdog every 100 ms while it waits */
 void app_delay(uint32_t ms)
 {
     while (ms > 0U)
     {
         uint32_t step = (ms > 100U) ? 100U : ms;
 
-        HAL_Delay(step);
-        wdt_feed();
+        port_delay_ms(step);
+        port_wdt_feed();
         ms -= step;
     }
 }
-
-/* ---- Boot info ------------------------------------------------------ */
 
 void app_boot_init(void)
 {
     boot_info_t bi;
 
-    say("APP: slot " MY_SLOT_NAME " running, notebook says ");
+    log_str("APP: slot " MY_SLOT_NAME " running, notebook says ");
 
     if (bootinfo_load(&bi))
     {
-        char digit[2] = { '?', '\0' };
-
-        if (bi.trials_left <= 9U)
-        {
-            digit[0] = (char)('0' + bi.trials_left);
-        }
-
-        say("slot ");
-        say(bi.boot_slot == BOOT_SLOT_A ? "A" : "B");
-        say(bi.state == BOOT_STATE_TRIAL ? " TRIAL trials=" : " CONFIRMED trials=");
-        say(digit);
+        log_str("slot ");
+        log_str(bi.boot_slot == BOOT_SLOT_A ? "A" : "B");
+        log_str(bi.state == BOOT_STATE_TRIAL ? " TRIAL trials=" : " CONFIRMED trials=");
+        log_dec(bi.trials_left);
     }
     else
     {
-        say("nothing");
+        log_str("nothing");
     }
 
-    say("\r\n");
+    log_str("\n");
 
-    wdt_start();
-    say("APP: watchdog started (about 4 s)\r\n");
+    port_wdt_start(WDT_TIMEOUT_MS);
+    log_str("APP: watchdog started (about 4 s)\n");
 }
 
 void app_boot_task(void)
@@ -126,23 +82,23 @@ void app_boot_task(void)
     /* The first call only starts the clock */
     if (!started)
     {
-        start_ms = HAL_GetTick();
+        start_ms = port_tick_ms();
         started  = 1;
         return;
     }
 
 #if SIMULATE_HANG
     /* TEST ONLY: stop doing anything, and stop feeding the watchdog */
-    if ((HAL_GetTick() - start_ms) > 2000U)
+    if ((port_tick_ms() - start_ms) > 2000U)
     {
-        say("APP: simulating a hang\r\n");
+        log_str("APP: simulating a hang\n");
         while (1)
         {
         }
     }
 #endif
 
-    if ((HAL_GetTick() - start_ms) < CONFIRM_AFTER_MS)
+    if ((port_tick_ms() - start_ms) < CONFIRM_AFTER_MS)
     {
         return;                              /* not healthy for long enough yet */
     }
@@ -162,11 +118,11 @@ void app_boot_task(void)
 
         if (bootinfo_save(&bi) == 0)
         {
-            say("APP: slot " MY_SLOT_NAME " confirmed\r\n");
+            log_str("APP: slot " MY_SLOT_NAME " confirmed\n");
         }
         else
         {
-            say("APP: confirm FAILED (flash write)\r\n");
+            log_str("APP: confirm FAILED (flash write)\n");
         }
     }
 }
