@@ -1,7 +1,8 @@
-#include "main.h"
 #include "bl_bootinfo.h"
+#include "boot_info.h"
 #include "bl_crc.h"             /* bl_crc32() */
-#include "flash_layout.h"
+#include "flash_layout.h"       /* where the two boot info pages are (per board) */
+#include "port.h"               /* port_flash_erase(), port_flash_write() */
 
 /* Is this record usable? Checks the marker, the values, and the CRC. */
 static int record_ok(const boot_info_t *r)
@@ -63,30 +64,18 @@ int bootinfo_load(boot_info_t *out)
     return 1;
 }
 
-/* Erase one boot info page, write the record into it, and read it back. */
+/* Erase one boot info page, write the record into it, and read it back.
+ * Returns 0 = ok, 1 = erase or write failed, 2 = read-back did not match. */
 static int page_write(uint32_t page_addr, const boot_info_t *rec)
 {
-    FLASH_EraseInitTypeDef erase = {0};
-    uint32_t page_error = 0;
-    HAL_StatusTypeDef st;
     const uint32_t *words = (const uint32_t *)rec;
-    const uint32_t count = sizeof(boot_info_t) / sizeof(uint32_t);
+    const uint32_t count  = sizeof(boot_info_t) / sizeof(uint32_t);
 
-    HAL_FLASH_Unlock();
-
-    erase.TypeErase   = FLASH_TYPEERASE_PAGES;
-    erase.PageAddress = page_addr;
-    erase.NbPages     = 1;
-    st = HAL_FLASHEx_Erase(&erase, &page_error);
-
-    for (uint32_t i = 0; (st == HAL_OK) && (i < count); i++)
+    if (port_flash_erase(page_addr, BOOT_INFO_PAGE_SIZE) != 0)
     {
-        st = HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, page_addr + (i * 4U), words[i]);
+        return 1;
     }
-
-    HAL_FLASH_Lock();
-
-    if (st != HAL_OK)
+    if (port_flash_write(page_addr, rec, sizeof(boot_info_t)) != 0)
     {
         return 1;
     }
