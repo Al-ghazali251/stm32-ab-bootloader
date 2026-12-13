@@ -115,6 +115,23 @@ APP: slot X running, notebook says slot X CONFIRMED trials=0
 
 Restore good images in both slots afterwards.
 
+
+### T7: An update that arrives corrupt is refused at once
+
+Flash `slot_y_bad_firmware.bin` into the inactive slot Y, then arm a trial with PA8 (Y goes on trial).
+Pass when:
+
+BL: PA8 held, arming TRIAL on slot Y with 3 trials
+BL: seq=N slot=Y TRIAL trials=3
+BL: trial attempt, left after this one: 2
+BL: verify slot Y -> 6
+BL: slot Y bad, trying slot X
+BL: verify slot X -> 0
+BL: saved: slot X CONFIRMED
+BL: jump to slot X
+
+The next reset says `slot=X CONFIRMED trials=0`.
+
 ## Result log
 
 | Date | Step or commit | T0 | T1 | T2 | T3 | T4 | T5 | T6 | Notes |

@@ -1,0 +1,87 @@
+=~=~=~=~=~=~=~=~=~=~=~= PuTTY log 2026.12.13 11:33:21 =~=~=~=~=~=~=~=~=~=~=~=
+ÿÿÿÿþþþþþþþþþþþÿÿÿÿþÿþþþþþþþþþüüü
+BL: start
+BL: reset cause: software pin
+BL: boot info found
+BL: seq=140 slot=A CONFIRMED trials=0
+BL: verify slot A -> 0
+BL: jump to slot A
+APP: slot A running, notebook says slot A CONFIRMED trials=0
+APP: watchdog started (about 4 s)
+üüüüüüþþþþþþþþþþ
+BL: start
+BL: reset cause: pin
+BL: PA8 held, arming TRIAL on slot B with 3 trials
+BL: boot info found
+BL: seq=141 slot=B TRIAL trials=3
+BL: trial attempt, left after this one: 2
+BL: verify slot B -> 6
+BL: slot B bad, trying slot A
+BL: verify slot A -> 0
+BL: saved: slot A CONFIRMED
+BL: jump to slot A
+APP: slot A running, notebook says slot A CONFIRMED trials=0
+APP: watchdog started (about 4 s)
+ÿüøüüþüüüüüøþþüþþ
+BL: start
+BL: reset cause: software pin
+BL: boot info found
+BL: seq=143 slot=A CONFIRMED trials=0
+BL: verify slot A -> 2
+BL: slot A bad, trying slot B
+BL: verify slot B -> 0
+BL: saved: slot B CONFIRMED
+BL: jump to slot B
+APP: slot B running, notebook says slot B CONFIRMED trials=0
+APP: watchdog started (about 4 s)
+üüüüüüþþüüþþüüüþþþüü
+BL: start
+BL: reset cause: software pin
+BL: boot info found
+BL: seq=144 slot=B CONFIRMED trials=0
+BL: verify slot B -> 6
+BL: slot B bad, trying slot A
+BL: verify slot A -> 6
+BL: no bootable slot, error 6
+üüþþþþþ
+BL: start
+BL: reset cause: pin
+üüüüü
+BL: start
+BL: reset cause: pin
+þþþþ
+BL: start
+BL: reset cause: pin
+üþþþþ
+BL: start
+BL: reset cause: pin
+BL: boot info found
+BL: seq=144 slot=B CONFIRMED trials=0
+BL: verify slot B -> 6
+BL: slot B bad, trying slot A
+BL: verify slot A -> 6
+BL: no bootable slot, error 6
+
+BL: start
+BL: reset cause: software pin
+BL: boot info found
+BL: seq=144 slot=B CONFIRMED trials=0
+BL: verify slot B -> 0
+BL: jump to slot B
+APP: slot B running, notebook says slot B CONFIRMED trials=0
+APP: watchdog started (about 4 s)
+ÿÿÿÿÿÿÿ
+BL: start
+BL: reset cause: pin
+þþÿÿÿÿ
+BL: start
+BL: reset cause: pin
+þþþþþþþ
+BL: start
+BL: reset cause: pin
+BL: boot info found
+BL: seq=144 slot=B CONFIRMED trials=0
+BL: verify slot B -> 0
+BL: jump to slot B
+APP: slot B running, notebook says slot B CONFIRMED trials=0
+APP: watchdog started (about 4 s)

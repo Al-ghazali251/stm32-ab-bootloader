@@ -2,11 +2,13 @@
 
 **A/B firmware slots with verification, trial boots, automatic rollback and a hardware watchdog, on a 64 KB STM32F103.**
 
-A bad update should never leave a device dead. This project is a small bootloader plus a matching application for an STM32F103C8 (the "Blue Pill") that keeps **two firmware slots**, checks them before running, tries a new image on probation, and **takes it back by itself** if it fails or hangs. An STM32F446 (Nucleo) port is planned.
+A bad update should never leave a device dead. This project is a small bootloader plus a matching application for an STM32F103C8 (the "Blue Pill") that keeps **two firmware slots**, checks them before running, tries a new image on probation, and **takes it back by itself** if it fails or hangs.
+
+The decision logic lives in a chip-independent `core/` folder. All hardware access goes through a small "port" interface, so another chip needs a new port, not a new bootloader. An STM32F446 (Nucleo) port is planned.
 
 <!-- Add the demo GIF or video here, for example: ![rollback demo](docs/rollback-demo.gif) -->
 
-> **Status:** the bootloader logic is working and tested on hardware. Images are currently loaded with an ST-LINK; receiving updates over a serial link is the next piece (see the [roadmap](#roadmap)).
+> **Status:** the bootloader logic is working and tested on hardware (see [Testing](#testing)). Images are currently loaded with an ST-LINK; receiving updates over a serial link is the next piece (see the [roadmap](#roadmap)).
 
 ## What it does
 
@@ -78,9 +80,9 @@ stateDiagram-v2
 
 A broken image either fails verification (skipped at once), crashes or resets early (uses up its trials), or hangs (the watchdog resets it, using up its trials). All three end with the last confirmed image running again.
 
-## Tested behaviour
+## Testing
 
-Every row below was run on hardware and checked on the serial log or the blink codes.
+[`docs/regression-f103.md`](docs/regression-f103.md) lists every test with the serial log lines to expect. Every row below was run on hardware and checked on the serial log or the blink codes.
 
 | Situation | Result |
 |---|---|
@@ -88,7 +90,9 @@ Every row below was run on hardware and checked on the serial log or the blink c
 | Unknown header version / damaged header / image for the other slot / damaged firmware | Refused (codes 2, 3, 4, 6) |
 | Active slot damaged, other slot good | Switches in the same boot and saves the switch, in both directions |
 | Both slots damaged | No jump, error code on PA4 |
+| Update arrives corrupt and is put on trial | Refused at once, back to the confirmed slot |
 | New image on trial that confirms itself | Keeps its slot, no more counting |
+| New image on trial that crashes early | Trials run out, then rollback |
 | New image on trial that hangs | Watchdog resets it 3 times, then rollback |
 
 Rollback of a hanging image, taken from the serial log:
@@ -126,9 +130,9 @@ APP: slot B running, notebook says slot B CONFIRMED trials=0
 
 ## Build and run
 
-1. Open the two projects in STM32CubeIDE: `bootloader/` and `app/`.
-2. Build the bootloader, then the app in both configurations (**SLOT A** and **SLOT B**).
-3. From the `app/` folder, make the slot images:
+1. In STM32CubeIDE choose **File, Import, General, Existing Projects into Workspace**. Select the folder `boards/f103_bluepill`, tick both projects (`F103_bootloader` and `F_103 Application`) and **untick "Copy projects into workspace"**. The projects link to `core/` and to the board's `port/` folder with relative paths, so nothing else needs configuring.
+2. Build `F103_bootloader` (configuration **Debug**), then `F_103 Application` in both configurations, **SLOT A** and **SLOT B**.
+3. From the `boards/f103_bluepill/app` folder, make the slot images:
    ```
    python make_image.py --slot A --version 1 "SLOT A/application.bin"
    python make_image.py --slot B --version 1 "SLOT B/application.bin"
@@ -146,15 +150,37 @@ python make_test_images.py
 ## Repository layout
 
 ```
-bootloader/    STM32CubeIDE project: the bootloader (bl_boot, bl_slot, bl_bootinfo, bl_jump, bl_log)
-app/           STM32CubeIDE project: the application, built twice (SLOT A / SLOT B)
-               make_image.py, make_test_images.py, calcCRC.py
+core/
+  common/    rules used by both programs: boot info records, CRC, logger, port.h
+  boot/      the bootloader's rules: boot decision, slot verification, jump
+  app/       the application's rules: confirm after healthy running, watchdog feeding
+boards/
+  f103_bluepill/
+    bootloader/   STM32CubeIDE project (main.c, pins, linker script)
+    app/          STM32CubeIDE project built twice (SLOT A / SLOT B), plus the image tools
+    port/         flash_layout.h and port_f103.c: everything specific to this chip
+docs/            regression checklist and saved logs
 ```
+
+## Porting to another chip
+
+The code in `core/` never touches a register. It needs these from the port (`core/common/port.h`):
+
+| Need | Function |
+|---|---|
+| Erase and write flash | `port_flash_erase`, `port_flash_write` |
+| Serial log output | `port_log_init`, `port_log_putc`, `port_log_flush` |
+| Starting an application | `port_ram_contains`, `port_start_app` |
+| Time | `port_tick_ms`, `port_delay_ms` |
+| Hardware watchdog | `port_wdt_start`, `port_wdt_feed` |
+
+A new board adds a folder under `boards/` with its own `port_<chip>.c`, `flash_layout.h` (the addresses of its slots and boot info pages) and two linker scripts. The STM32F446 port is the next one planned.
 
 ## Limitations
 
 - **Images are loaded with the ST-LINK.** There is no update over a wire yet, so this is not an over-the-air updater.
 - **PA8 is a test harness** that stands in for "a new image arrived in the other slot".
+- **A confirmed image that later starts hanging** is reset by the watchdog, but the bootloader keeps booting it. A fallback to the other slot after repeated watchdog resets is planned.
 - **CRC-32 protects against accidents, not attackers.** There are no signatures yet.
 - The bootloader itself is not updatable in the field and is not write-protected.
 - If both slots are bad, a programmer is needed.
@@ -166,16 +192,18 @@ app/           STM32CubeIDE project: the application, built twice (SLOT A / SLOT
 - [x] A/B slots with headers and six-step verification
 - [x] Boot info notebook, trial boots, failover and rollback
 - [x] Confirm-after-healthy-running and hardware watchdog
+- [x] Chip-independent core with a port layer
+- [ ] Fall back to the other slot after repeated watchdog resets
 - [ ] Receive an image over UART and write it to the idle slot
+- [ ] STM32F446 (Nucleo) port, sharing the same core
 - [ ] Live status dashboard
 - [ ] Power-cut and fault-injection tests
-- [ ] STM32F446 (Nucleo) port, sharing one core
 - [ ] Signed images
 - [ ] Update over GSM, then CAN
 
 ## Acknowledgements
 
-The first steps (jumping to an application, a magic number, a CRC check, an OTA flag) were learned from the ControllersTech *STM32 Custom Bootloader* tutorial series. The A/B slot design, the headers, the boot info notebook, the trial and rollback logic, the watchdog and the tooling are my own work on top of it.
+The first steps (jumping to an application, a magic number, a CRC check, an OTA flag) were learned from the ControllersTech *STM32 Custom Bootloader* tutorial series. The A/B slot design, the headers, the boot info notebook, the trial and rollback logic, the watchdog, the port layer and the tooling are my own work on top of it.
 
 ## License
 
