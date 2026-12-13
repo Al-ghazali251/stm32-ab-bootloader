@@ -8,7 +8,7 @@
  * it starts, so you can watch the watchdog reset it and the trial counter
  * run out. Set it back to 0 for a normal, healthy build.
  * --------------------------------------------------------------------- */
-#define SIMULATE_HANG   1
+#define SIMULATE_HANG   0
 
 /* Which slot is THIS build for? The symbol comes from the build configuration. */
 #if defined(SLOT_A)

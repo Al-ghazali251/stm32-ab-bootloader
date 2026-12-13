@@ -31,6 +31,11 @@
 	</natures>
 	<linkedResources>
 		<link>
+			<name>board_port</name>
+			<type>2</type>
+			<locationURI>PARENT-1-PROJECT_LOC/port</locationURI>
+		</link>
+		<link>
 			<name>core_boot</name>
 			<type>2</type>
 			<locationURI>PARENT-3-PROJECT_LOC/core/boot</locationURI>
