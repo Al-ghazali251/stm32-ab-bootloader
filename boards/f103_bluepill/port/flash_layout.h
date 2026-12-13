@@ -6,23 +6,7 @@
 /* STM32F103C8T6: 64 KB flash, 1 KB pages, 0x08000000 .. 0x0800FFFF */
 
 /* ======================================================================
- * OLD single-application layout (still used by the current code).
- * These names are retired in a later step, once nothing uses them.
- * ====================================================================== */
-
-/* Bootloader: 16 KB */
-#define BL_START_ADDR           0x08000000UL
-
-/* Application Header: 1 KB */
-#define APP_HEADER_ADDR         0x08004000UL
-
-/* Application: 47 KB */
-#define APP_START_ADDR          0x08004400UL
-#define APP_MAX_SIZE            (47UL * 1024UL)
-
-
-/* ======================================================================
- * NEW A/B layout
+ * A/B layout
  *
  *   0x08000000  Bootloader                  16 KB
  *   0x08004000  Boot info page 0             1 KB
