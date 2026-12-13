@@ -1,4 +1,3 @@
-#include "main.h"
 #include "bl_slot.h"
 #include "bl_crc.h"
 #include "flash_layout.h"

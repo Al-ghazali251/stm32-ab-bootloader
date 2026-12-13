@@ -1,8 +1,6 @@
-#include "main.h"
 #include "bl_jump.h"
 #include "flash_layout.h"
-
-typedef void (*pFunction)(void);
+#include "port.h"
 
 void JumpToSlot(uint32_t fw_addr)
 {
@@ -13,8 +11,9 @@ void JumpToSlot(uint32_t fw_addr)
     uint32_t appReset = *(volatile uint32_t *)(fw_addr + 4U);
 
     /* Sanity check 1: the stack pointer must point into RAM.
-     * Erased flash reads 0xFFFFFFFF, which fails this test. */
-    if ((appStack & 0x2FFE0000U) != 0x20000000U)
+     * Erased flash reads 0xFFFFFFFF, which fails this test.
+     * What counts as "RAM" is a fact about the chip, so the port answers it. */
+    if (!port_ram_contains(appStack))
     {
         return;
     }
@@ -32,18 +31,7 @@ void JumpToSlot(uint32_t fw_addr)
         return;
     }
 
-    __disable_irq();
-
-    /* Stop SysTick */
-    SysTick->CTRL = 0;
-    SysTick->LOAD = 0;
-    SysTick->VAL  = 0;
-
-    /* The firmware's interrupts must use ITS vector table */
-    SCB->VTOR = fw_addr;
-
-    __set_MSP(appStack);
-    __enable_irq();
-
-    ((pFunction)appReset)();
+    /* Starting a program takes chip-specific steps (SysTick, vector table, stack),
+     * so the port does it. This call does not return. */
+    port_start_app(fw_addr);
 }

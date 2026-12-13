@@ -1,12 +1,3 @@
-/*
- * bl_boo.c
- *
- *  Created on: Nov 28, 2026
- *      Author: DELL
- */
-
-
-#include "main.h"
 #include "bl_boot.h"
 #include "bl_bootinfo.h"
 #include "bl_slot.h"
