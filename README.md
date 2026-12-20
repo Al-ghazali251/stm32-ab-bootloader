@@ -4,7 +4,7 @@
 
 A bad update should never leave a device dead. This project is a small bootloader plus a matching application for an STM32F103C8 (the "Blue Pill") that keeps **two firmware slots**, checks them before running, tries a new image on probation, and **takes it back by itself** if it fails or hangs.
 
-The decision logic lives in a chip-independent `core/` folder. All hardware access goes through a small "port" interface, so another chip needs a new port, not a new bootloader. An STM32F446 (Nucleo) port is planned.
+The decision logic lives in a chip-independent `core/` folder. All hardware access goes through a small "port" interface, so another chip needs a new port, not a new bootloader. An STM32F446 (Nucleo-F446RE) port is written and builds; its hardware test run is still to do.
 
 <!-- Add the demo GIF or video here, for example: ![rollback demo](docs/rollback-demo.gif) -->
 
@@ -147,6 +147,37 @@ APP: slot B running, notebook says slot B CONFIRMED trials=0
 python make_test_images.py
 ```
 
+## Nucleo-F446RE: build, flash and arm a trial
+
+This board needs no extra hardware: the log goes out on the ST-LINK USB virtual COM port (USART2), **LD2** is the LED and the blue **B1** button is the test switch.
+
+**Flash map (512 KB):** bootloader in sectors 0 and 1 (32 KB at `0x08000000`), boot info in sectors 2 and 3 (16 KB each), slot A at `0x08020000` (128 KB), slot B at `0x08040000` (128 KB).
+
+**Build** (needs `arm-none-eabi-gcc`, `make` and Python 3), from `boards/f446_nucleo`:
+```
+make -f f446.mk
+python make_image.py --slot A --version 1 build/app_slot_a.bin
+python make_image.py --slot B --version 1 build/app_slot_b.bin
+python make_factory.py build/bootloader.bin build/slot_a_v1.bin build/slot_b_v1.bin
+```
+
+**Flash everything at once:** plug in the Nucleo and drag `build/factory.bin` onto the `NODE_F446RE` drive. It holds the bootloader and both slots. To flash a single image at a slot address, use STM32CubeProgrammer with start address `0x08020000` (A) or `0x08040000` (B). The drag-and-drop drive only accepts a file that starts at `0x08000000`.
+
+**Watch the log:** open the ST-LINK COM port at 115200 baud and press the black RESET button. LD2 blinks slowly in slot A and double-flashes in slot B.
+
+**Arm a trial** (pretend a new image arrived in the other slot):
+1. Press and hold **B1**.
+2. While holding it, tap **RESET**.
+3. Keep holding B1 through the bootloader's 3 quick LD2 blinks, then let go. If you hold it longer, the next reset arms it again.
+
+The other slot goes on trial with 3 attempts. If its app stays healthy for about 5 seconds it confirms itself, otherwise the trials run out and the board returns to the old slot. The expected log lines are in `docs/regression-f446.md`.
+
+**Ship a new version of your firmware:**
+1. Put your code in `boards/f446_nucleo/app/main.c`, inside the `while (1)` loop. Keep `board_init()`, `log_init()`, `app_boot_init()` and the `app_boot_task()` call in the loop, and use `app_delay()` instead of a plain delay (it feeds the watchdog). Never block for more than about 4 seconds without calling `port_wdt_feed()`. Add any extra `.c` files to `APP_SRC` in `f446.mk`.
+2. Build, then make the image for the **inactive** slot with a new version number, for example `python make_image.py --slot B --version 2 build/app_slot_b.bin`.
+3. Flash that `.bin` at its slot address with STM32CubeProgrammer.
+4. Arm the trial with B1.
+
 ## Repository layout
 
 ```
@@ -159,6 +190,14 @@ boards/
     bootloader/   STM32CubeIDE project (main.c, pins, linker script)
     app/          STM32CubeIDE project built twice (SLOT A / SLOT B), plus the image tools
     port/         flash_layout.h and port_f103.c: everything specific to this chip
+  f446_nucleo/
+    bootloader/   main.c and linker script (32 KB region)
+    app/          main.c (your firmware goes here) and one linker script per slot
+    port/         flash_layout.h, port_f446.c (register level, no HAL), board_f446.h
+    startup/      ST startup file and system_stm32f4xx.c
+    Drivers/      ST and ARM CMSIS register headers (with their licenses)
+    f446.mk       build file: make -f f446.mk
+    make_image.py, make_test_images.py, make_factory.py   image tools
 docs/            regression checklist and saved logs
 ```
 
@@ -174,12 +213,12 @@ The code in `core/` never touches a register. It needs these from the port (`cor
 | Time | `port_tick_ms`, `port_delay_ms` |
 | Hardware watchdog | `port_wdt_start`, `port_wdt_feed` |
 
-A new board adds a folder under `boards/` with its own `port_<chip>.c`, `flash_layout.h` (the addresses of its slots and boot info pages) and two linker scripts. The STM32F446 port is the next one planned.
+A new board adds a folder under `boards/` with its own `port_<chip>.c`, `flash_layout.h` (the addresses of its slots and boot info pages) and two linker scripts. The STM32F446 port in `boards/f446_nucleo` is a worked example.
 
 ## Limitations
 
 - **Images are loaded with the ST-LINK.** There is no update over a wire yet, so this is not an over-the-air updater.
-- **PA8 is a test harness** that stands in for "a new image arrived in the other slot".
+- **PA8 (Blue Pill) and B1 (Nucleo) are test harnesses** that stand in for "a new image arrived in the other slot".
 - **A confirmed image that later starts hanging** is reset by the watchdog, but the bootloader keeps booting it. A fallback to the other slot after repeated watchdog resets is planned.
 - **CRC-32 protects against accidents, not attackers.** There are no signatures yet.
 - The bootloader itself is not updatable in the field and is not write-protected.
@@ -195,7 +234,7 @@ A new board adds a folder under `boards/` with its own `port_<chip>.c`, `flash_l
 - [x] Chip-independent core with a port layer
 - [ ] Fall back to the other slot after repeated watchdog resets
 - [ ] Receive an image over UART and write it to the idle slot
-- [ ] STM32F446 (Nucleo) port, sharing the same core
+- [ ] STM32F446 (Nucleo) port, sharing the same core (written, builds; hardware regression run pending)
 - [ ] Live status dashboard
 - [ ] Power-cut and fault-injection tests
 - [ ] Signed images
