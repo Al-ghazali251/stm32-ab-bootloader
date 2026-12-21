@@ -8,6 +8,8 @@ The decision logic lives in a chip-independent `core/` folder. All hardware acce
 
 > **Status:** the bootloader logic is working and has been fully tested on hardware on the Blue Pill (see [Testing](#testing)). The Nucleo-F446RE port runs on hardware; its checklist is in [`docs/regression-f446.md`](docs/regression-f446.md). Images are currently loaded with an ST-LINK; receiving updates over a serial link is the next piece (see the [roadmap](#roadmap)).
 
+> **New here?** Follow the step-by-step [tutorial](docs/tutorial.md): build, flash, update, trial, rollback, in about 45 minutes.
+
 ## What it does
 
 - **Two slots (A and B)**, each with its own header: size, CRC-32, firmware version, and the address the firmware was built for.
@@ -230,6 +232,7 @@ boards/
     make_image.py, make_test_images.py, make_factory.py   image tools
 docs/
   regression-f103.md, regression-f446.md   test checklists
+  tutorial.md                              step-by-step walkthrough (Nucleo)
   nextion-screen.md                        wiring, screen project and protocol
   nextion/                                 Program.s and the screen's background pictures (with the script that draws them)
   logs/                                    saved serial logs
