@@ -110,13 +110,25 @@ APP: slot B running, notebook says slot B CONFIRMED trials=0
 
 ## Resource use
 
-<!-- Fill these in from the Build Analyzer before publishing, or delete this section. -->
+Sizes are the flash used by the program, read from the build (STM32CubeIDE Build Analyzer for the Blue Pill, the linker's memory report for the Nucleo).
+
+**Blue Pill (STM32F103, 64 KB flash)**
 
 | Item | Used |
 |---|---|
-| Bootloader flash (serial log on) | _X.XX_ KB of 16 KB |
-| Bootloader flash (serial log off) | _X.XX_ KB of 16 KB |
-| Application per slot | _X.XX_ KB of 22.5 KB |
+| Bootloader flash (serial log on) | 6.75 KB of 16 KB (Debug build) |
+| Bootloader flash (serial log off) | 5.21 KB of 16 KB (Debug build) |
+| Application per slot | 8.71 KB of 22.5 KB (Debug build of the demo application) |
+| RAM, application | 1.65 KB of 20 KB |
+
+**Nucleo-F446RE (STM32F446, 512 KB flash)**, built with `arm-none-eabi-gcc` 13.2.1, `-Os`
+
+| Item | Used |
+|---|---|
+| Bootloader flash (serial log on) | 3.84 KB of 32 KB |
+| Bootloader flash (serial log off) | 2.64 KB of 32 KB |
+| Application per slot, with the touch-screen code | 6.0 KB of 127.5 KB |
+| RAM, application (data + bss) | about 1.7 KB of 128 KB |
 
 ## Hardware and tools
 

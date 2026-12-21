@@ -12,13 +12,13 @@ INC     = -I$(ROOT)/core/common -I$(ROOT)/core/boot -I$(ROOT)/core/app -Iport \
           -IDrivers/CMSIS/Include -IDrivers/CMSIS/Device/ST/STM32F4xx/Include
 
 CPU     = -mcpu=cortex-m4 -mthumb -mfloat-abi=soft
-CFLAGS  = $(CPU) -DSTM32F446xx -Os -g -Wall -Wextra -ffunction-sections -fdata-sections $(INC)
+CFLAGS  = $(CPU) -DSTM32F446xx -DAPP_HMI_ENABLE -Os -g -Wall -Wextra -ffunction-sections -fdata-sections $(INC)
 LDFLAGS = $(CPU) -specs=nano.specs -specs=nosys.specs -Wl,--gc-sections -Wl,--print-memory-usage
 
 COMMON  = port/port_f446.c startup/system_stm32f4xx.c \
           $(ROOT)/core/common/bl_crc.c $(ROOT)/core/common/bl_bootinfo.c $(ROOT)/core/common/bl_log.c
 BL_SRC  = bootloader/main.c $(COMMON) $(ROOT)/core/boot/bl_boot.c $(ROOT)/core/boot/bl_slot.c $(ROOT)/core/boot/bl_jump.c
-APP_SRC = app/main.c $(COMMON) $(ROOT)/core/app/app_boot.c
+APP_SRC = app/main.c $(COMMON) $(ROOT)/core/app/app_boot.c $(ROOT)/core/app/app_hmi.c $(ROOT)/core/boot/bl_slot.c
 STARTUP = startup/startup_stm32f446xx.s
 
 OUT = build

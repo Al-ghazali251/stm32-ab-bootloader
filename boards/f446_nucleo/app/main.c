@@ -9,6 +9,7 @@
 #include "board_f446.h"
 #include "bl_log.h"
 #include "app_boot.h"
+#include "app_hmi.h"
 
 int main(void)
 {
@@ -17,6 +18,8 @@ int main(void)
     log_init();
 
     app_boot_init();          /* prints slot + notebook state, then starts the watchdog */
+    hmi_init();               /* start the link to the Nextion screen */
+    app_set_idle_hook(hmi_task);   /* app_delay() now reads the screen every 10 ms */
 
     while (1)
     {

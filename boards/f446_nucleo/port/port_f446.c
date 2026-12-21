@@ -283,3 +283,156 @@ int board_button_pressed(void)
 {
     return (GPIOC->IDR & (1UL << 13U)) == 0U;
 }
+
+/* ------------------------------------------------ Nextion screen link --- */
+/* USART6: PC6 = TX (to the screen's RX), PC7 = RX (from the screen's TX).
+ * Both pins use alternate function 8. USART6 sits on the APB2 bus, which also
+ * runs at 16 MHz, so the baud divisor is the same as for the log: 139.
+ *
+ * Incoming bytes are caught by an interrupt and put in a small ring buffer,
+ * so none are lost while the app is busy. port_hmi_getc() takes them out. */
+#define HMI_RX_SIZE   128U                       /* must be a power of 2 */
+
+static volatile uint8_t  hmi_rx_buf[HMI_RX_SIZE];
+static volatile uint32_t hmi_rx_head;            /* written by the interrupt */
+static volatile uint32_t hmi_rx_tail;            /* written by port_hmi_getc */
+
+void USART6_IRQHandler(void)
+{
+    uint32_t sr = USART6->SR;
+
+    if (sr & (USART_SR_RXNE | USART_SR_ORE))     /* reading DR clears both flags */
+    {
+        uint8_t c = (uint8_t)(USART6->DR & 0xFFU);
+        uint32_t next = (hmi_rx_head + 1U) & (HMI_RX_SIZE - 1U);
+
+        if (next != hmi_rx_tail)                 /* drop the byte only if the buffer is full */
+        {
+            hmi_rx_buf[hmi_rx_head] = c;
+            hmi_rx_head = next;
+        }
+    }
+}
+
+void port_hmi_set_baud(uint32_t baud)
+{
+    /* divisor = clock / baud, rounded to the nearest whole number (16 MHz clock) */
+    USART6->BRR = (PORT_CPU_HZ + (baud / 2U)) / baud;
+}
+
+void port_hmi_init(void)
+{
+    RCC->AHB1ENR |= RCC_AHB1ENR_GPIOCEN;
+    RCC->APB2ENR |= RCC_APB2ENR_USART6EN;
+    (void)RCC->APB2ENR;
+
+    GPIOC->MODER &= ~((3UL << (6U * 2U)) | (3UL << (7U * 2U)));
+    GPIOC->MODER |=  ((2UL << (6U * 2U)) | (2UL << (7U * 2U)));   /* alternate function */
+    GPIOC->AFR[0] &= ~((0xFUL << (6U * 4U)) | (0xFUL << (7U * 4U)));
+    GPIOC->AFR[0] |=  ((8UL   << (6U * 4U)) | (8UL   << (7U * 4U)));  /* AF8 = USART6 */
+
+    hmi_rx_head = 0;
+    hmi_rx_tail = 0;
+
+    port_hmi_set_baud(115200);
+    USART6->CR1 = USART_CR1_TE | USART_CR1_RE | USART_CR1_RXNEIE | USART_CR1_UE;
+
+    NVIC_SetPriority(USART6_IRQn, 3);
+    NVIC_EnableIRQ(USART6_IRQn);
+}
+
+void port_hmi_putc(uint8_t c)
+{
+    while ((USART6->SR & USART_SR_TXE) == 0U)
+    {
+    }
+    USART6->DR = c;
+}
+
+int port_hmi_getc(void)
+{
+    uint8_t c;
+
+    if (hmi_rx_tail == hmi_rx_head)
+    {
+        return -1;                               /* nothing waiting */
+    }
+    c = hmi_rx_buf[hmi_rx_tail];
+    hmi_rx_tail = (hmi_rx_tail + 1U) & (HMI_RX_SIZE - 1U);
+    return (int)c;
+}
+
+/* ------------------------------------------------------- RAM figures --- */
+extern char _ebss;                               /* end of data + bss, from the linker script */
+
+uint32_t port_ram_used_bytes(void)
+{
+    return (uint32_t)(&_ebss) - (uint32_t)PORT_RAM_BASE;
+}
+
+uint32_t port_ram_total_bytes(void)
+{
+    return PORT_RAM_SIZE;
+}
+
+/* ------------------------------------------------------------ reset --- */
+void port_reset(void)
+{
+    __DSB();
+    NVIC_SystemReset();
+    while (1) { }
+}
+
+/* ------------------------------------------------ receive-wire probe --- */
+uint32_t port_hmi_probe(uint32_t wait_ms, uint32_t *shortest_low_ns, uint32_t *stuck_low)
+{
+    const uint32_t cyc_per_ms = PORT_CPU_HZ / 1000UL;
+    uint32_t edges = 0;
+    uint32_t shortest = 0xFFFFFFFFUL;
+    uint32_t t_start, t_edge, now, level, prev;
+
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    DWT->CYCCNT = 0;
+    DWT->CTRL  |= DWT_CTRL_CYCCNTENA_Msk;
+
+    *stuck_low = ((GPIOC->IDR & (1UL << 7U)) == 0U) ? 1U : 0U;
+
+    __disable_irq();
+
+    /* wait for the wire to go low (the screen starts a byte) */
+    t_start = DWT->CYCCNT;
+    while ((GPIOC->IDR & (1UL << 7U)) != 0U)
+    {
+        if ((DWT->CYCCNT - t_start) > (wait_ms * cyc_per_ms))
+        {
+            __enable_irq();
+            *shortest_low_ns = 0;
+            return 0;
+        }
+    }
+
+    /* now time every pulse for 3 ms */
+    prev   = 0;                                  /* we are low */
+    t_start = DWT->CYCCNT;
+    t_edge  = t_start;
+    while (((now = DWT->CYCCNT) - t_start) < (3U * cyc_per_ms))
+    {
+        level = (GPIOC->IDR >> 7U) & 1U;
+        if (level != prev)
+        {
+            if (prev == 0U)                      /* a low pulse just ended */
+            {
+                uint32_t width_cyc = now - t_edge;
+                uint32_t width_ns  = width_cyc * (1000000000UL / PORT_CPU_HZ);   /* 62 ns per cycle */
+                if (width_ns < shortest) { shortest = width_ns; }
+            }
+            t_edge = now;
+            prev   = level;
+            edges++;
+        }
+    }
+
+    __enable_irq();
+    *shortest_low_ns = (shortest == 0xFFFFFFFFUL) ? 0U : shortest;
+    return edges;
+}
