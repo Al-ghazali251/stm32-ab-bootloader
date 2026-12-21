@@ -4,11 +4,9 @@
 
 A bad update should never leave a device dead. This project is a small bootloader plus a matching application for an STM32F103C8 (the "Blue Pill") that keeps **two firmware slots**, checks them before running, tries a new image on probation, and **takes it back by itself** if it fails or hangs.
 
-The decision logic lives in a chip-independent `core/` folder. All hardware access goes through a small "port" interface, so another chip needs a new port, not a new bootloader. An STM32F446 (Nucleo-F446RE) port is written and builds; its hardware test run is still to do.
+The decision logic lives in a chip-independent `core/` folder. All hardware access goes through a small "port" interface, so another chip needs a new port, not a new bootloader. An STM32F446 (Nucleo-F446RE) port is included. It boots, runs both slots, arms trials from the **B1** button or from an optional **Nextion touch screen**, and shows the state of both slots and the memory use ([screen guide](docs/nextion-screen.md)). Its full test checklist is still to be run on hardware.
 
-<!-- Add the demo GIF or video here, for example: ![rollback demo](docs/rollback-demo.gif) -->
-
-> **Status:** the bootloader logic is working and tested on hardware (see [Testing](#testing)). Images are currently loaded with an ST-LINK; receiving updates over a serial link is the next piece (see the [roadmap](#roadmap)).
+> **Status:** the bootloader logic is working and has been fully tested on hardware on the Blue Pill (see [Testing](#testing)). The Nucleo-F446RE port runs on hardware; its checklist is in [`docs/regression-f446.md`](docs/regression-f446.md). Images are currently loaded with an ST-LINK; receiving updates over a serial link is the next piece (see the [roadmap](#roadmap)).
 
 ## What it does
 
@@ -65,7 +63,7 @@ flowchart LR
   V -- good --> J[Jump to the slot]
   V -- bad --> O{Verify other slot}
   O -- good --> S[Save the switch, jump]
-  O -- bad --> E[Error code on PA4]
+  O -- bad --> E["Error code on the LED (PA4 on Blue Pill, LD2 on Nucleo)"]
 ```
 
 ### Life of an update
@@ -82,14 +80,14 @@ A broken image either fails verification (skipped at once), crashes or resets ea
 
 ## Testing
 
-[`docs/regression-f103.md`](docs/regression-f103.md) lists every test with the serial log lines to expect. Every row below was run on hardware and checked on the serial log or the blink codes.
+[`docs/regression-f103.md`](docs/regression-f103.md) lists every test with the serial log lines to expect. Every row below was run on the **Blue Pill (STM32F103)** and checked on the serial log or the blink codes. The same checklist for the Nucleo-F446RE is in [`docs/regression-f446.md`](docs/regression-f446.md); its results table is still empty.
 
 | Situation | Result |
 |---|---|
 | Empty slot | Refused (code 1) |
 | Unknown header version / damaged header / image for the other slot / damaged firmware | Refused (codes 2, 3, 4, 6) |
 | Active slot damaged, other slot good | Switches in the same boot and saves the switch, in both directions |
-| Both slots damaged | No jump, error code on PA4 |
+| Both slots damaged | No jump, error code blinked on the LED (PA4 on the Blue Pill) |
 | Update arrives corrupt and is put on trial | Refused at once, back to the confirmed slot |
 | New image on trial that confirms itself | Keeps its slot, no more counting |
 | New image on trial that crashes early | Trials run out, then rollback |
@@ -132,15 +130,23 @@ Sizes are the flash used by the program, read from the build (STM32CubeIDE Build
 
 ## Hardware and tools
 
+**Blue Pill version**
+
 - STM32F103C8T6 board ("Blue Pill") and an ST-LINK V2
 - A 3.3 V USB-serial adapter (adapter RX to PA9, GND to GND) for the log
 - A jumper wire for PA8, used as the test switch
 - STM32CubeIDE and STM32CubeProgrammer
 - Python 3
 
+**Nucleo-F446RE version**
+
+- A NUCLEO-F446RE board and a USB cable (the ST-LINK on the board is the programmer and the serial log)
+- Optional: a Nextion 7" Intelligent touch screen (`NX8048P070`) with a separate 5 V supply, see [`docs/nextion-screen.md`](docs/nextion-screen.md)
+- To flash only: nothing else. To build: `arm-none-eabi-gcc`, `make` and Python 3. STM32CubeProgrammer is needed to flash a single slot image.
+
 > If your board is a clone, tie BOOT0 and BOOT1 to GND. On the clone used here they floated and caused random resets.
 
-## Build and run
+## Build and run (Blue Pill)
 
 1. In STM32CubeIDE choose **File, Import, General, Existing Projects into Workspace**. Select the folder `boards/f103_bluepill`, tick both projects (`F103_bootloader` and `F_103 Application`) and **untick "Copy projects into workspace"**. The projects link to `core/` and to the board's `port/` folder with relative paths, so nothing else needs configuring.
 2. Build `F103_bootloader` (configuration **Debug**), then `F_103 Application` in both configurations, **SLOT A** and **SLOT B**.
@@ -158,6 +164,12 @@ Sizes are the flash used by the program, read from the build (STM32CubeIDE Build
 ```
 python make_test_images.py
 ```
+
+**Put your own firmware on the Blue Pill:**
+1. Your code goes into the `F_103 Application` project (`boards/f103_bluepill/app`), in the main loop of `main.c`. Keep the lines that start the boot helper (`app_boot_init()` once, `app_boot_task()` in the loop) and use `app_delay()` instead of a plain delay, because it feeds the watchdog. Do not block for more than about 4 seconds without feeding it.
+2. Build the project in both configurations, **SLOT A** and **SLOT B**. The two builds differ only in the address they are linked at.
+3. Make the image for the **inactive** slot with a version number higher than before, for example `python make_image.py --slot B --version 2 "SLOT B/application.bin"`.
+4. Flash that `.bin` at its slot address (`0x08004800` for A, `0x0800A400` for B) with STM32CubeProgrammer, then arm the trial with PA8 as described above.
 
 ## Nucleo-F446RE: build, flash and arm a trial
 
@@ -183,6 +195,12 @@ python make_factory.py build/bootloader.bin build/slot_a_v1.bin build/slot_b_v1.
 3. Keep holding B1 through the bootloader's 3 quick LD2 blinks, then let go. If you hold it longer, the next reset arms it again.
 
 The other slot goes on trial with 3 attempts. If its app stays healthy for about 5 seconds it confirms itself, otherwise the trials run out and the board returns to the old slot. The expected log lines are in `docs/regression-f446.md`.
+
+### Touch screen
+
+A Nextion screen adds a status page (versions, running slot, trials left) and a memory page, plus **ARM TRIAL**, **SWITCH** and **RESET** buttons. Wiring, the screen project, `Program.s` and the message format are in [`docs/nextion-screen.md`](docs/nextion-screen.md). The screen is optional: without it, the log and B1 work as before.
+
+### Your own firmware (Nucleo)
 
 **Ship a new version of your firmware:**
 1. Put your code in `boards/f446_nucleo/app/main.c`, inside the `while (1)` loop. Keep `board_init()`, `log_init()`, `app_boot_init()` and the `app_boot_task()` call in the loop, and use `app_delay()` instead of a plain delay (it feeds the watchdog). Never block for more than about 4 seconds without calling `port_wdt_feed()`. Add any extra `.c` files to `APP_SRC` in `f446.mk`.
@@ -210,7 +228,11 @@ boards/
     Drivers/      ST and ARM CMSIS register headers (with their licenses)
     f446.mk       build file: make -f f446.mk
     make_image.py, make_test_images.py, make_factory.py   image tools
-docs/            regression checklist and saved logs
+docs/
+  regression-f103.md, regression-f446.md   test checklists
+  nextion-screen.md                        wiring, screen project and protocol
+  nextion/                                 Program.s and the screen's background pictures (with the script that draws them)
+  logs/                                    saved serial logs
 ```
 
 ## Porting to another chip
@@ -230,7 +252,7 @@ A new board adds a folder under `boards/` with its own `port_<chip>.c`, `flash_l
 ## Limitations
 
 - **Images are loaded with the ST-LINK.** There is no update over a wire yet, so this is not an over-the-air updater.
-- **PA8 (Blue Pill) and B1 (Nucleo) are test harnesses** that stand in for "a new image arrived in the other slot".
+- **PA8 (Blue Pill) and B1 (Nucleo) are test harnesses** that stand in for "a new image arrived in the other slot". On the Nucleo, the touch screen's ARM TRIAL button does the same job.
 - **A confirmed image that later starts hanging** is reset by the watchdog, but the bootloader keeps booting it. A fallback to the other slot after repeated watchdog resets is planned.
 - **CRC-32 protects against accidents, not attackers.** There are no signatures yet.
 - The bootloader itself is not updatable in the field and is not write-protected.
@@ -246,8 +268,9 @@ A new board adds a folder under `boards/` with its own `port_<chip>.c`, `flash_l
 - [x] Chip-independent core with a port layer
 - [ ] Fall back to the other slot after repeated watchdog resets
 - [ ] Receive an image over UART and write it to the idle slot
-- [ ] STM32F446 (Nucleo) port, sharing the same core (written, builds; hardware regression run pending)
-- [ ] Live status dashboard
+- [x] STM32F446 (Nucleo) port, sharing the same core (runs on hardware; regression run pending)
+- [x] Live status screen with arm, switch and reset buttons (Nextion, Nucleo)
+- [ ] Run the full regression checklist on the Nucleo
 - [ ] Power-cut and fault-injection tests
 - [ ] Signed images
 - [ ] Update over GSM, then CAN
