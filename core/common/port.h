@@ -57,6 +57,11 @@ uint32_t port_tick_ms(void);
 /* Wait for ms milliseconds. Does NOT feed the watchdog. */
 void port_delay_ms(uint32_t ms);
 
+/* ---- Reset -------------------------------------------------------------- */
+
+/* Restart the chip now (a software reset). Does not return. */
+void port_reset(void);
+
 /* ---- Watchdog ------------------------------------------------------------- */
 
 /* Start the hardware watchdog. If port_wdt_feed() is not called within about
@@ -65,5 +70,30 @@ void port_wdt_start(uint32_t timeout_ms);
 
 /* Tell the watchdog "I am alive". */
 void port_wdt_feed(void);
+
+/* ---- Touch screen link (optional: only boards that use app_hmi.c need it) -- */
+
+/* Start the serial port that is wired to the Nextion screen (115200 8N1). */
+void port_hmi_init(void);
+
+/* DIAGNOSTIC: watch the receive wire for up to wait_ms for the screen to start talking,
+ * then time the pulses for 3 ms. Returns the number of edges seen (0 = the wire stayed
+ * quiet). *shortest_low_ns = the shortest low pulse (about one bit time);
+ * *stuck_low = 1 if the wire was low at the start of the window. */
+uint32_t port_hmi_probe(uint32_t wait_ms, uint32_t *shortest_low_ns, uint32_t *stuck_low);
+
+/* Static RAM the firmware uses (data + bss), in bytes, and the chip's RAM size. */
+uint32_t port_ram_used_bytes(void);
+uint32_t port_ram_total_bytes(void);
+
+/* Change the speed of the screen link (for example 9600 or 115200). */
+void port_hmi_set_baud(uint32_t baud);
+
+/* Send one byte to the screen. Waits until the byte has been handed to the hardware. */
+void port_hmi_putc(uint8_t c);
+
+/* Read one byte from the screen. Returns 0..255, or -1 if nothing has arrived.
+ * Never waits. */
+int port_hmi_getc(void);
 
 #endif /* PORT_H */

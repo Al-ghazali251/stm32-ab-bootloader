@@ -33,15 +33,27 @@ static uint32_t start_ms;
 static uint8_t  started = 0;
 static uint8_t  done    = 0;
 
-/* Like a plain delay, but feeds the watchdog every 100 ms while it waits */
+static void (*idle_hook)(void);
+
+void app_set_idle_hook(void (*fn)(void))
+{
+    idle_hook = fn;
+}
+
+/* Like a plain delay, but every 10 ms it feeds the watchdog and calls the idle
+ * hook (if one is set), so serial input is read often even during long waits */
 void app_delay(uint32_t ms)
 {
     while (ms > 0U)
     {
-        uint32_t step = (ms > 100U) ? 100U : ms;
+        uint32_t step = (ms > 10U) ? 10U : ms;
 
         port_delay_ms(step);
         port_wdt_feed();
+        if (idle_hook != 0)
+        {
+            idle_hook();
+        }
         ms -= step;
     }
 }
@@ -125,4 +137,23 @@ void app_boot_task(void)
             log_str("APP: confirm FAILED (flash write)\n");
         }
     }
+}
+
+int app_boot_my_slot(void)
+{
+    if (MY_SLOT == BOOT_SLOT_A) { return 0; }
+    if (MY_SLOT == BOOT_SLOT_B) { return 1; }
+    return -1;
+}
+
+uint32_t app_boot_progress_pct(void)
+{
+    uint32_t elapsed;
+
+    if (done)     { return 100U; }
+    if (!started) { return 0U; }
+
+    elapsed = port_tick_ms() - start_ms;
+    if (elapsed >= CONFIRM_AFTER_MS) { return 100U; }
+    return (elapsed * 100U) / CONFIRM_AFTER_MS;
 }
